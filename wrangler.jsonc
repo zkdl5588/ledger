@@ -1,0 +1,15 @@
+{
+  "name": "ledger",
+  "main": "functions/api/ledger.js",
+  "compatibility_date": "2026-04-01",
+  "assets": {
+    "directory": "./public"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ledger-db",
+      "database_id": "여기에_D1_데이터베이스_ID_입력"
+    }
+  ]
+}
