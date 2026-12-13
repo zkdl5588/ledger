@@ -7,7 +7,6 @@ export async function onRequest(context) {
   }
 
   try {
-    // 1. 전체 내역 조회
     if (request.method === "GET") {
       const { results } = await db
         .prepare("SELECT id, date, type, category, amount, memo FROM records ORDER BY date ASC, id ASC")
@@ -15,11 +14,9 @@ export async function onRequest(context) {
       return jsonResponse({ records: results || [] });
     }
 
-    // 2. 새 내역 추가 또는 CSV 일괄 덮어쓰기
     if (request.method === "POST") {
       const body = await request.json();
 
-      // CSV 파일 업로드 시 전체 교체
       if (body.action === "replaceAll" && Array.isArray(body.records)) {
         const stmts = [db.prepare("DELETE FROM records")];
         const insertStmt = db.prepare(
@@ -32,7 +29,6 @@ export async function onRequest(context) {
         return jsonResponse({ ok: true });
       }
 
-      // 단건 추가
       const { date, type, category, amount, memo } = body;
       const result = await db
         .prepare("INSERT INTO records (date, type, category, amount, memo) VALUES (?, ?, ?, ?, ?)")
@@ -42,7 +38,6 @@ export async function onRequest(context) {
       return jsonResponse({ ok: true, id: result.meta?.last_row_id });
     }
 
-    // 3. 기존 내역 수정
     if (request.method === "PUT") {
       const { id, date, type, category, amount, memo } = await request.json();
       await db
@@ -52,7 +47,6 @@ export async function onRequest(context) {
       return jsonResponse({ ok: true });
     }
 
-    // 4. 선택 내역 삭제
     if (request.method === "DELETE") {
       const url = new URL(request.url);
       const id = Number(url.searchParams.get("id"));
@@ -65,6 +59,12 @@ export async function onRequest(context) {
     return jsonResponse({ error: err.message || "서버 오류" }, 500);
   }
 }
+
+export default {
+  async fetch(request, env, ctx) {
+    return onRequest({ request, env, ctx });
+  }
+};
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
