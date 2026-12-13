@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>클라우드 가계부 - household_ledger.csv</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #dfe3ea;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --income: #15803d;
+      --expense: #b91c1c;
+      --balance: #1e3a8a;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .app {
+      max-width: 1020px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .status-badge {
+      margin-left: auto;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    button {
+      padding: 7px 12px;
+      font-size: 13px;
+      font-family: inherit;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #ffffff;
+      color: var(--text);
+      cursor: pointer;
+    }
+    button:hover { background: #f1f5f9; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.primary:hover { background: var(--primary-hover); }
+    button.danger { color: var(--danger); border-color: #fca5a5; }
+    button.danger:hover { background: #fef2f2; }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #374151;
+      margin-bottom: 10px;
+    }
+    .summary-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 28px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .summary-income { color: var(--income); }
+    .summary-expense { color: var(--expense); }
+    .summary-balance { color: var(--balance); }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 8px 10px;
+      align-items: center;
+    }
+    .form-field { display: flex; align-items: center; gap: 6px; }
+    .form-field label { font-size: 13px; white-space: nowrap; color: #374151; }
+    input, select {
+      width: 100%;
+      padding: 6px 8px;
+      font-size: 13px;
+      font-family: inherit;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+    }
+    .span-2 { grid-column: span 2; }
+    .span-6 { grid-column: span 6; }
+    .table-wrap {
+      max-height: 340px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      position: sticky;
+      top: 0;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+      padding: 9px 10px;
+      font-weight: 700;
+      color: #334155;
+      z-index: 1;
+    }
+    tbody td { padding: 8px 10px; border-bottom: 1px solid #eef2f6; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr.selected { background: #dbeafe; }
+    .col-center { text-align: center; }
+    .col-right { text-align: right; }
+    .col-left { text-align: left; }
+    .amt-income { color: var(--income); font-weight: 600; }
+    .amt-expense { color: var(--expense); font-weight: 600; }
+    .bottom-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--card);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
+      overflow: hidden;
+    }
+    .edit-modal { width: 360px; max-width: 100%; padding: 16px; }
+    .edit-row {
+      display: grid;
+      grid-template-columns: 76px 1fr;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+    }
+    .chart-modal { width: 820px; max-width: 100%; }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      padding: 10px 16px 0;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn { border-bottom: none; border-radius: 6px 6px 0 0; background: #e2e8f0; }
+    .tab-btn.active { background: #ffffff; font-weight: 700; color: var(--primary); }
+    .chart-body { padding: 14px; }
+    canvas {
+      width: 100%;
+      height: 390px;
+      display: block;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #ffffff;
+    }
+    @media (max-width: 820px) {
+      .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .span-2, .span-6 { grid-column: span 2; }
+      .status-badge { margin-left: 0; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="toolbar">
+      <button type="button" id="openFileBtn">CSV 가져오기(덮어쓰기)</button>
+      <button type="button" id="saveFileBtn">CSV 내보내기</button>
+      <button type="button" id="reloadBtn">클라우드 새로고침</button>
+      <button type="button" id="openChartBtn">그래프 보기</button>
+      <input type="file" id="csvFileInput" accept=".csv,text/csv" hidden />
+      <span class="status-badge" id="syncStatus">클라우드 연결 중...</span>
+    </div>
+
+    <section class="panel">
+      <div class="panel-title">현황 요약</div>
+      <div class="summary-grid">
+        <span class="summary-income" id="totalIncomeText">총 수입: 0원</span>
+        <span class="summary-expense" id="totalExpenseText">총 지출: 0원</span>
+        <span class="summary-balance" id="balanceText">현재 잔액: 0원</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title">수입 / 지출 추가</div>
+      <div class="form-grid">
+        <div class="form-field span-2">
+          <label for="typeSelect">구분</label>
+          <select id="typeSelect">
+            <option value="expense" selected>지출</option>
+            <option value="income">수입</option>
+          </select>
+        </div>
+        <div class="form-field span-2">
+          <label for="dateInput">날짜</label>
+          <input type="text" id="dateInput" placeholder="YYYY-MM-DD" />
+        </div>
+        <div class="form-field span-2">
+          <label for="categoryInput">카테고리</label>
+          <input type="text" id="categoryInput" placeholder="예: 식비, 월급" />
+        </div>
+        <div class="form-field span-2">
+          <label for="amountInput">금액</label>
+          <input type="text" id="amountInput" inputmode="numeric" placeholder="0" />
+        </div>
+        <div class="form-field span-6">
+          <label for="memoInput">메모</label>
+          <input type="text" id="memoInput" placeholder="상세 내역을 입력하세요" />
+        </div>
+        <div class="span-2">
+          <button type="button" class="primary" id="addEntryBtn" style="width: 100%;">내역 추가</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title">거래 내역 (행을 더블클릭해도 수정 가능)</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 115px;">날짜</th>
+              <th style="width: 80px;">구분</th>
+              <th style="width: 140px;">카테고리</th>
+              <th style="width: 140px;" class="col-right">금액</th>
+              <th class="col-left">메모</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerTbody"></tbody>
+        </table>
+      </div>
+      <div class="bottom-actions">
+        <button type="button" id="editSelectedBtn">선택 내역 수정</button>
+        <button type="button" class="danger" id="deleteSelectedBtn">선택 내역 삭제</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 내역 수정 모달 -->
+  <div class="modal-backdrop" id="editModal" role="dialog" aria-modal="true">
+    <div class="modal-box edit-modal">
+      <div class="modal-header" style="padding: 0 0 10px; margin-bottom: 12px;">
+        <span>내역 수정</span>
+        <button type="button" id="closeEditModalBtn">✕</button>
+      </div>
+      <div class="edit-row">
+        <label for="editType">구분</label>
+        <select id="editType">
+          <option value="expense">지출</option>
+          <option value="income">수입</option>
+        </select>
+      </div>
+      <div class="edit-row">
+        <label for="editDate">날짜</label>
+        <input type="text" id="editDate" placeholder="YYYY-MM-DD" />
+      </div>
+      <div class="edit-row">
+        <label for="editCategory">카테고리</label>
+        <input type="text" id="editCategory" />
+      </div>
+      <div class="edit-row">
+        <label for="editAmount">금액</label>
+        <input type="text" id="editAmount" inputmode="numeric" />
+      </div>
+      <div class="edit-row">
+        <label for="editMemo">메모</label>
+        <input type="text" id="editMemo" />
+      </div>
+      <div class="bottom-actions">
+        <button type="button" id="cancelEditBtn">취소</button>
+        <button type="button" class="primary" id="confirmEditBtn">수정 완료</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 통계 그래프 모달 -->
+  <div class="modal-backdrop" id="chartModal" role="dialog" aria-modal="true">
+    <div class="modal-box chart-modal">
+      <div class="modal-header">
+        <span>가계부 통계 그래프</span>
+        <button type="button" id="closeChartModalBtn">✕</button>
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="category">카테고리별 지출</button>
+        <button type="button" class="tab-btn" data-tab="monthly">월별 수입 / 지출</button>
+      </div>
+      <div class="chart-body">
+        <canvas id="chartCanvas" width="780" height="390"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "/api/ledger";
+    const PALETTE = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4", "#ec4899"];
+
+    let records = [];
+    let selectedIndex = null;
+    let editingIndex = null;
+    let activeChartTab = "category";
+
+    const els = {
+      openFileBtn: document.getElementById("openFileBtn"),
+      saveFileBtn: document.getElementById("saveFileBtn"),
+      reloadBtn: document.getElementById("reloadBtn"),
+      openChartBtn: document.getElementById("openChartBtn"),
+      csvFileInput: document.getElementById("csvFileInput"),
+      syncStatus: document.getElementById("syncStatus"),
+
+      totalIncomeText: document.getElementById("totalIncomeText"),
+      totalExpenseText: document.getElementById("totalExpenseText"),
+      balanceText: document.getElementById("balanceText"),
+
+      typeSelect: document.getElementById("typeSelect"),
+      dateInput: document.getElementById("dateInput"),
+      categoryInput: document.getElementById("categoryInput"),
+      amountInput: document.getElementById("amountInput"),
+      memoInput: document.getElementById("memoInput"),
+      addEntryBtn: document.getElementById("addEntryBtn"),
+
+      ledgerTbody: document.getElementById("ledgerTbody"),
+      editSelectedBtn: document.getElementById("editSelectedBtn"),
+      deleteSelectedBtn: document.getElementById("deleteSelectedBtn"),
+
+      editModal: document.getElementById("editModal"),
+      closeEditModalBtn: document.getElementById("closeEditModalBtn"),
+      cancelEditBtn: document.getElementById("cancelEditBtn"),
+      confirmEditBtn: document.getElementById("confirmEditBtn"),
+      editType: document.getElementById("editType"),
+      editDate: document.getElementById("editDate"),
+      editCategory: document.getElementById("editCategory"),
+      editAmount: document.getElementById("editAmount"),
+      editMemo: document.getElementById("editMemo"),
+
+      chartModal: document.getElementById("chartModal"),
+      closeChartModalBtn: document.getElementById("closeChartModalBtn"),
+      chartCanvas: document.getElementById("chartCanvas"),
+      tabBtns: Array.from(document.querySelectorAll(".tab-btn"))
+    };
+
+    function setStatus(text, isError = false) {
+      els.syncStatus.textContent = text;
+      els.syncStatus.style.color = isError ? "#dc2626" : "#6b7280";
+    }
+
+    function getTodayString() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    }
+
+    function isValidDateString(str) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+      const [y, m, d] = str.split("-").map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+    }
+
+    function parsePositiveAmount(raw) {
+      const cleaned = String(raw ?? "").replace(/,/g, "").trim();
+      if (!/^\d+$/.test(cleaned)) return null;
+      const num = Number(cleaned);
+      return Number.isSafeInteger(num) && num > 0 ? num : null;
+    }
+
+    async function apiRequest(options = {}, query = "") {
+      const res = await fetch(`${API_URL}${query}`, {
+        headers: { "Content-Type": "application/json" },
+        ...options
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "요청 실패");
+      return data;
+    }
+
+    async function loadFromCloud() {
+      setStatus("클라우드에서 불러오는 중...");
+      try {
+        const data = await apiRequest({ method: "GET" });
+        records = data.records || [];
+        selectedIndex = null;
+        refreshGridAndSummary();
+        setStatus(`클라우드 저장소 동기화 완료 (${records.length}건)`);
+      } catch (err) {
+        setStatus(`불러오기 실패: ${err.message}`, true);
+      }
+    }
+
+    function parseCSVLine(line) {
+      const fields = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (inQuotes) {
+          if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+          else if (ch === '"') { inQuotes = false; }
+          else { cur += ch; }
+        } else if (ch === '"') { inQuotes = true; }
+        else if (ch === ",") { fields.push(cur); cur = ""; }
+        else { cur += ch; }
+      }
+      fields.push(cur);
+      return fields;
+    }
+
+    function parseCSVText(text) {
+      const lines = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").filter((l) => l.trim() !== "");
+      if (lines.length === 0) return [];
+      const header = parseCSVLine(lines[0]).map((h) => h.trim().toLowerCase());
+      const hasHeader = header.includes("date") && header.includes("type") && header.includes("amount");
+      const idxMap = hasHeader
+        ? { date: header.indexOf("date"), type: header.indexOf("type"), category: header.indexOf("category"), amount: header.indexOf("amount"), memo: header.indexOf("memo") }
+        : { date: 0, type: 1, category: 2, amount: 3, memo: 4 };
+
+      const loaded = [];
+      for (let i = hasHeader ? 1 : 0; i < lines.length; i++) {
+        const cols = parseCSVLine(lines[i]);
+        const date = (cols[idxMap.date] ?? "").trim();
+        const type = (cols[idxMap.type] ?? "").trim();
+        const category = (cols[idxMap.category] ?? "기타").trim() || "기타";
+        const amount = parsePositiveAmount(cols[idxMap.amount]);
+        const memo = idxMap.memo >= 0 ? (cols[idxMap.memo] ?? "").trim() : "";
+        if (isValidDateString(date) && (type === "income" || type === "expense") && amount !== null) {
+          loaded.push({ date, type, category, amount, memo });
+        }
+      }
+      return loaded;
+    }
+
+    function escapeCSVField(val) {
+      const str = String(val ?? "");
+      return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    }
+
+    function downloadCSV(fileName = "household_ledger.csv") {
+      const lines = ["date,type,category,amount,memo"];
+      for (const r of records) {
+        lines.push([r.date, r.type, r.category, r.amount, r.memo].map(escapeCSVField).join(","));
+      }
+      const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function refreshGridAndSummary() {
+      els.ledgerTbody.innerHTML = "";
+      let totalIncome = 0;
+      let totalExpense = 0;
+
+      records.forEach((r, idx) => {
+        const isIncome = r.type === "income";
+        if (isIncome) totalIncome += r.amount;
+        else totalExpense += r.amount;
+
+        const tr = document.createElement("tr");
+        if (idx === selectedIndex) tr.classList.add("selected");
+
+        tr.innerHTML = `
+          <td class="col-center">${escapeHtml(r.date)}</td>
+          <td class="col-center">${isIncome ? "수입" : "지출"}</td>
+          <td class="col-center">${escapeHtml(r.category)}</td>
+          <td class="col-right ${isIncome ? "amt-income" : "amt-expense"}">${isIncome ? "+" : "-"}${r.amount.toLocaleString("ko-KR")}원</td>
+          <td class="col-left">${escapeHtml(r.memo)}</td>
+        `;
+        tr.addEventListener("click", () => { selectedIndex = idx; refreshGridAndSummary(); });
+        tr.addEventListener("dblclick", () => { selectedIndex = idx; refreshGridAndSummary(); openEditModal(idx); });
+        els.ledgerTbody.appendChild(tr);
+      });
+
+      els.totalIncomeText.textContent = `총 수입: ${totalIncome.toLocaleString("ko-KR")}원`;
+      els.totalExpenseText.textContent = `총 지출: ${totalExpense.toLocaleString("ko-KR")}원`;
+      els.balanceText.textContent = `현재 잔액: ${(totalIncome - totalExpense).toLocaleString("ko-KR")}원`;
+
+      if (els.chartModal.classList.contains("open")) drawChart();
+    }
+
+    async function handleAddEntry() {
+      const type = els.typeSelect.value === "income" ? "income" : "expense";
+      const date = els.dateInput.value.trim() || getTodayString();
+      if (!isValidDateString(date)) {
+        alert("날짜는 YYYY-MM-DD 형식으로 입력해 주세요.");
+        return;
+      }
+      const category = els.categoryInput.value.trim() || "기타";
+      const amount = parsePositiveAmount(els.amountInput.value);
+      if (amount === null) {
+        alert("금액에는 0보다 큰 숫자를 입력해 주세요.");
+        return;
+      }
+      const memo = els.memoInput.value.trim();
+
+      els.addEntryBtn.disabled = true;
+      setStatus("클라우드에 저장 중...");
+      try {
+        await apiRequest({
+          method: "POST",
+          body: JSON.stringify({ date, type, category, amount, memo })
+        });
+        els.categoryInput.value = "";
+        els.amountInput.value = "";
+        els.memoInput.value = "";
+        els.categoryInput.focus();
+        await loadFromCloud();
+      } catch (err) {
+        setStatus(`저장 실패: ${err.message}`, true);
+      } finally {
+        els.addEntryBtn.disabled = false;
+      }
+    }
+
+    function openEditModal(idx) {
+      if (idx === null || idx < 0 || idx >= records.length) {
+        alert("수정할 내역을 먼저 선택해 주세요.");
+        return;
+      }
+      editingIndex = idx;
+      const r = records[idx];
+      els.editType.value = r.type;
+      els.editDate.value = r.date;
+      els.editCategory.value = r.category;
+      els.editAmount.value = String(r.amount);
+      els.editMemo.value = r.memo;
+      els.editModal.classList.add("open");
+    }
+
+    function closeEditModal() {
+      editingIndex = null;
+      els.editModal.classList.remove("open");
+    }
+
+    async function confirmEditModal() {
+      if (editingIndex === null) return;
+      const target = records[editingIndex];
+      const type = els.editType.value === "income" ? "income" : "expense";
+      const date = els.editDate.value.trim();
+      if (!isValidDateString(date)) {
+        alert("날짜는 YYYY-MM-DD 형식으로 입력해 주세요.");
+        return;
+      }
+      const category = els.editCategory.value.trim() || "기타";
+      const amount = parsePositiveAmount(els.editAmount.value);
+      if (amount === null) {
+        alert("금액에는 0보다 큰 숫자를 입력해 주세요.");
+        return;
+      }
+      const memo = els.editMemo.value.trim();
+
+      els.confirmEditBtn.disabled = true;
+      setStatus("수정 내용 저장 중...");
+      try {
+        await apiRequest({
+          method: "PUT",
+          body: JSON.stringify({ id: target.id, date, type, category, amount, memo })
+        });
+        closeEditModal();
+        await loadFromCloud();
+      } catch (err) {
+        setStatus(`수정 실패: ${err.message}`, true);
+      } finally {
+        els.confirmEditBtn.disabled = false;
+      }
+    }
+
+    async function handleDeleteSelected() {
+      if (selectedIndex === null || selectedIndex < 0 || selectedIndex >= records.length) {
+        alert("삭제할 내역을 먼저 선택해 주세요.");
+        return;
+      }
+      const target = records[selectedIndex];
+      setStatus("클라우드에서 삭제 중...");
+      try {
+        await apiRequest({ method: "DELETE" }, `?id=${encodeURIComponent(target.id)}`);
+        await loadFromCloud();
+      } catch (err) {
+        setStatus(`삭제 실패: ${err.message}`, true);
+      }
+    }
+
+    // 차트 렌더링
+    function drawChart() {
+      const canvas = els.chartCanvas;
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(Math.floor(rect.width), 300);
+      const h = Math.max(Math.floor(rect.height), 220);
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+
+      const ctx = canvas.getContext("2d");
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      if (activeChartTab === "category") drawCategoryChart(ctx, w, h);
+      else drawMonthlyChart(ctx, w, h);
+      ctx.restore();
+    }
+
+    function drawCategoryChart(ctx, w, h) {
+      const totals = {};
+      for (const r of records) {
+        if (r.type === "expense") totals[r.category] = (totals[r.category] || 0) + r.amount;
+      }
+      const items = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+      if (items.length === 0) {
+        ctx.fillStyle = "#6b7280";
+        ctx.font = "15px 'Malgun Gothic', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("표시할 지출 데이터가 없습니다.", w / 2, h / 2);
+        return;
+      }
+      const grandTotal = items.reduce((acc, [, v]) => acc + v, 0);
+      const maxVal = Math.max(...items.map(([, v]) => v));
+      const padLeft = 65, padRight = 24, padTop = 54, padBottom = 64;
+      const plotW = Math.max(w - padLeft - padRight, 100);
+      const plotH = Math.max(h - padTop - padBottom, 80);
+      const baseY = padTop + plotH;
+
+      ctx.fillStyle = "#111827";
+      ctx.font = "bold 15px 'Malgun Gothic', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("지출 카테고리별 금액 및 비중", w / 2, 24);
+
+      ctx.strokeStyle = "#374151";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(padLeft, padTop);
+      ctx.lineTo(padLeft, baseY);
+      ctx.lineTo(padLeft + plotW, baseY);
+      ctx.stroke();
+
+      const slotW = plotW / items.length;
+      const barW = Math.min(Math.max(slotW * 0.55, 18), 72);
+      items.forEach(([cat, amt], idx) => {
+        const cx = padLeft + slotW * idx + slotW / 2;
+        const barH = maxVal > 0 ? (amt / maxVal) * (plotH - 22) : 0;
+        const y0 = baseY - barH;
+        const ratio = grandTotal > 0 ? ((amt / grandTotal) * 100).toFixed(1) : "0.0";
+
+        ctx.fillStyle = PALETTE[idx % PALETTE.length];
+        ctx.fillRect(cx - barW / 2, y0, barW, barH);
+
+        ctx.fillStyle = "#111827";
+        ctx.font = "11px 'Malgun Gothic', sans-serif";
+        ctx.fillText(`${amt.toLocaleString("ko-KR")}원`, cx, y0 - 16);
+        ctx.fillText(`(${ratio}%)`, cx, y0 - 4);
+        ctx.fillText(cat.length > 7 ? `${cat.slice(0, 6)}…` : cat, cx, baseY + 18);
+      });
+    }
+
+    function drawMonthlyChart(ctx, w, h) {
+      const monthly = {};
+      for (const r of records) {
+        const month = r.date.slice(0, 7);
+        if (month.length !== 7) continue;
+        if (!monthly[month]) monthly[month] = { income: 0, expense: 0 };
+        monthly[month][r.type] += r.amount;
+      }
+      const months = Object.keys(monthly).sort();
+      if (months.length === 0) {
+        ctx.fillStyle = "#6b7280";
+        ctx.font = "15px 'Malgun Gothic', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("표시할 월별 데이터가 없습니다.", w / 2, h / 2);
+        return;
+      }
+      const maxVal = Math.max(...months.map((m) => Math.max(monthly[m].income, monthly[m].expense)), 1);
+      const padLeft = 65, padRight = 24, padTop = 64, padBottom = 60;
+      const plotW = Math.max(w - padLeft - padRight, 100);
+      const plotH = Math.max(h - padTop - padBottom, 80);
+      const baseY = padTop + plotH;
+
+      ctx.fillStyle = "#111827";
+      ctx.font = "bold 15px 'Malgun Gothic', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("월별 수입 / 지출 비교", w / 2, 24);
+
+      const lx = w - padRight - 150;
+      ctx.fillStyle = "#16a34a";
+      ctx.fillRect(lx, 36, 12, 12);
+      ctx.fillStyle = "#111827";
+      ctx.font = "12px 'Malgun Gothic', sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("수입", lx + 18, 46);
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(lx + 65, 36, 12, 12);
+      ctx.fillStyle = "#111827";
+      ctx.fillText("지출", lx + 83, 46);
+
+      ctx.strokeStyle = "#374151";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(padLeft, padTop);
+      ctx.lineTo(padLeft, baseY);
+      ctx.lineTo(padLeft + plotW, baseY);
+      ctx.stroke();
+
+      const slotW = plotW / months.length;
+      const pairW = Math.min(Math.max(slotW * 0.62, 24), 84);
+      const singleW = pairW / 2 - 2;
+
+      months.forEach((m, idx) => {
+        const cx = padLeft + slotW * idx + slotW / 2;
+        const inc = monthly[m].income;
+        const exp = monthly[m].expense;
+        const incH = (inc / maxVal) * (plotH - 18);
+        const expH = (exp / maxVal) * (plotH - 18);
+
+        const incX0 = cx - pairW / 2;
+        ctx.fillStyle = "#16a34a";
+        ctx.fillRect(incX0, baseY - incH, singleW, incH);
+        if (inc > 0) {
+          ctx.fillStyle = "#15803d";
+          ctx.font = "11px 'Malgun Gothic', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(inc.toLocaleString("ko-KR"), incX0 + singleW / 2, baseY - incH - 5);
+        }
+
+        const expX0 = cx + 2;
+        ctx.fillStyle = "#dc2626";
+        ctx.fillRect(expX0, baseY - expH, singleW, expH);
+        if (exp > 0) {
+          ctx.fillStyle = "#b91c1c";
+          ctx.font = "11px 'Malgun Gothic', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(exp.toLocaleString("ko-KR"), expX0 + singleW / 2, baseY - expH - 5);
+        }
+
+        ctx.fillStyle = "#1f2937";
+        ctx.font = "12px 'Malgun Gothic', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(m, cx, baseY + 18);
+      });
+    }
+
+    // 이벤트 연결
+    els.addEntryBtn.addEventListener("click", handleAddEntry);
+    [els.amountInput, els.memoInput].forEach((el) => {
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter") handleAddEntry(); });
+    });
+
+    els.editSelectedBtn.addEventListener("click", () => openEditModal(selectedIndex));
+    els.deleteSelectedBtn.addEventListener("click", handleDeleteSelected);
+    els.closeEditModalBtn.addEventListener("click", closeEditModal);
+    els.cancelEditBtn.addEventListener("click", closeEditModal);
+    els.confirmEditBtn.addEventListener("click", confirmEditModal);
+
+    els.reloadBtn.addEventListener("click", loadFromCloud);
+    els.saveFileBtn.addEventListener("click", () => downloadCSV("household_ledger.csv"));
+    els.openFileBtn.addEventListener("click", () => els.csvFileInput.click());
+    els.csvFileInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const parsed = parseCSVText(String(reader.result ?? ""));
+        if (!confirm(`클라우드 데이터를 CSV 내역(${parsed.length}건)으로 덮어쓸까요?`)) return;
+        setStatus("CSV 데이터를 클라우드로 업로드 중...");
+        try {
+          await apiRequest({
+            method: "POST",
+            body: JSON.stringify({ action: "replaceAll", records: parsed })
+          });
+          await loadFromCloud();
+        } catch (err) {
+          setStatus(`업로드 실패: ${err.message}`, true);
+        }
+      };
+      reader.readAsText(file, "utf-8");
+      e.target.value = "";
+    });
+
+    els.openChartBtn.addEventListener("click", () => {
+      els.chartModal.classList.add("open");
+      requestAnimationFrame(drawChart);
+    });
+    els.closeChartModalBtn.addEventListener("click", () => els.chartModal.classList.remove("open"));
+    els.tabBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeChartTab = btn.dataset.tab;
+        els.tabBtns.forEach((b) => b.classList.toggle("active", b === btn));
+        drawChart();
+      });
+    });
+
+    els.dateInput.value = getTodayString();
+    loadFromCloud();
+  </script>
+</body>
+</html>
